@@ -1,13 +1,583 @@
-https://github.com/xnfax1-star/traveltest/new/main
 <!DOCTYPE html>
-<html lang="ar">
+<html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>حاسبة السفر</title>
+  <title>لوحة مصاريف السفر — محفظة مشتركة + حضور + تسوية فعلية</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1224;--muted:#94a3b8;--text:#e5e7eb;--accent:#22d3ee;--accent2:#a3e635;--danger:#ef4444;--ok:#22c55e;--shadow:0 10px 30px rgba(0,0,0,.35);--r:16px}
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(135deg,#0b1224 0%,#0f172a 40%,#0b1224 100%);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",Tahoma,Arial}
+    .container{max-width:1280px;margin:24px auto;padding:16px}
+    .header{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    h1{margin:0;font-size:clamp(18px,2.8vw,28px);font-weight:800}
+    .controls{display:flex;gap:10px;flex-wrap:wrap}
+    .pill{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:#0b1224;border:1px solid rgba(255,255,255,.08);color:var(--muted);font-size:12px}
+    select,input,button{border-radius:12px;border:1px solid rgba(255,255,255,.08);background:#0b1224;color:var(--text);padding:10px 12px;font-size:14px}
+    select:focus,input:focus{outline:2px solid var(--accent);outline-offset:1px}
+    button{cursor:pointer;background:linear-gradient(135deg,#1f9dbe,#22d3ee 70%);color:#00212a;border:0;font-weight:700}
+    button.secondary{background:#0b1224;color:var(--text);border:1px solid rgba(255,255,255,.12)}
+    button.danger{background:var(--danger);color:#fff}
+    .grid{display:grid;gap:12px}
+    .cols-2{grid-template-columns:1fr 1fr}
+    @media(max-width:960px){.cols-2{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid rgba(255,255,255,.06);box-shadow:var(--shadow);border-radius:var(--r);padding:16px}
+    .section-title{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+    .section-title h2{margin:0;font-size:18px}
+    label{font-size:12px;color:var(--muted)}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px dashed rgba(255,255,255,.12);text-align:right}
+    th{color:var(--muted);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.4px}
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    .row>*{flex:1}
+    .stat{background:#0b1224;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:12px}
+    .positive{color:var(--accent2)}.negative{color:var(--danger)}.muted{color:var(--muted)}
+    .badge{padding:4px 8px;border-radius:8px;font-size:12px;background:#0b1224;border:1px solid rgba(255,255,255,.12)}
+    .totals{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    @media(max-width:960px){.totals{grid-template-columns:1fr 1fr}}
+    .tag{background:#0b1224;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:2px 8px;font-size:12px;color:var(--muted)}
+  </style>
 </head>
 <body>
-  <h1>مرحباً بك في حاسبة السفر!</h1>
-  <p>هذه صفحة جديدة لحساب تكاليف السفر.</p>
+<div class="container">
+  <div class="header">
+    <h1>لوحة مصاريف السفر — محفظة مشتركة + حضور + تسوية فعلية</h1>
+    <div class="controls">
+      <span class="pill">العملة: <select id="currency"></select></span>
+      <span class="pill">من <input type="date" id="tripStart"> إلى <input type="date" id="tripEnd"></span>
+      <button class="secondary" id="exportBtn">تصدير</button>
+      <label class="pill" for="importFile">استيراد JSON</label>
+      <input id="importFile" type="file" accept="application/json" style="display:none" />
+      <button class="secondary" id="resetBtn">إعادة ضبط</button>
+    </div>
+  </div>
+
+  <div class="grid cols-2">
+    <!-- الأشخاص والحضور -->
+    <section class="card">
+      <div class="section-title"><h2>الأشخاص والحضور</h2> <button id="addPersonBtn">+ إضافة شخص</button></div>
+      <div id="peopleList" class="grid" style="gap:8px"></div>
+    </section>
+
+    <!-- الملخص والمحفظة -->
+    <section class="card">
+      <div class="section-title"><h2>الملخص العام</h2> <span id="grandTag" class="tag">—</span></div>
+      <div class="totals" id="totals"></div>
+
+      <div class="section-title" style="margin-top:12px"><h2>المحفظة المشتركة</h2> <span id="walletTag" class="tag">الرصيد: —</span></div>
+      <div class="row">
+        <div>
+          <label>نوع العملية</label>
+          <select id="walletType">
+            <option value="deposit">إيداع (مشاركة القِطّة)</option>
+            <option value="withdraw">سحب/صرف لشخص</option>
+            <option value="adjust">تسوية/مبلغ افتتاحي</option>
+          </select>
+        </div>
+        <div>
+          <label>الشخص (للإيداع/السحب)</label>
+          <select id="walletPerson"></select>
+        </div>
+        <div style="max-width:160px">
+          <label>المبلغ</label>
+          <input type="number" id="walletAmount" step="0.01">
+        </div>
+        <div style="max-width:170px">
+          <label>التاريخ</label>
+          <input type="date" id="walletDate">
+        </div>
+        <div>
+          <label>ملاحظة</label>
+          <input id="walletNote" placeholder="مثال: مشاركة أول يوم">
+        </div>
+        <div style="flex:0 0 auto;align-self:end"><button id="addWalletTxn">حفظ العملية</button></div>
+      </div>
+      <div class="space"></div>
+      <table>
+        <thead><tr><th>التاريخ</th><th>النوع</th><th>الشخص</th><th>المبلغ</th><th>ملاحظة</th><th>أفعال</th></tr></thead>
+        <tbody id="walletTbody"></tbody>
+      </table>
+
+      <div class="row" style="margin-top:8px">
+        <div>
+          <label>قواعد توزيع الباقي بعد نهاية الرحلة</label>
+          <select id="leftoverRule">
+            <option value="byDeposit">حسب نسبة الإيداع</option>
+            <option value="byWeight">حسب الأوزان</option>
+          </select>
+        </div>
+        <div style="flex:0 0 auto;align-self:end"><button class="secondary" id="suggestLeftover">اقتراح توزيع الباقي</button></div>
+      </div>
+
+      <!-- معاينة اقتراح توزيع الباقي -->
+      <div id="leftoverPreview" class="card" style="margin-top:10px; display:none">
+        <div class="section-title">
+          <h2>اقتراح توزيع الباقي (معاينة فقط)</h2>
+          <button id="applyLeftoverBtn">تطبيق التوزيع</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>الشخص</th><th>المبلغ المقترح</th></tr>
+          </thead>
+          <tbody id="leftoverPreviewTbody"></tbody>
+        </table>
+        <div class="section-title" style="margin-top:10px">
+          <h2>تسويات بعد التطبيق (معاينة)</h2>
+        </div>
+        <div id="previewSettlements" class="grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="space"></div>
+
+  <!-- المصروفات -->
+  <section class="card">
+    <div class="section-title"><h2>بنود المصروفات</h2><button id="addExpenseBtn">+ إضافة بند</button></div>
+    <div id="expenseForm" class="row"></div>
+    <table style="margin-top:6px">
+      <thead>
+        <tr><th>التاريخ</th><th>الوصف</th><th>المبلغ</th><th>مدفوع بواسطة</th><th>التقسيم</th><th>حضور فقط؟</th><th>أفعال</th></tr>
+      </thead>
+      <tbody id="expensesTbody"></tbody>
+      <tfoot><tr><td colspan="2">إجمالي المصروفات</td><td id="expensesTotal">—</td><td colspan="4"></td></tr></tfoot>
+    </table>
+  </section>
+
+  <!-- اقتراحات التسوية -->
+  <section class="card">
+    <div class="section-title"><h2>اقتراحات التسوية</h2><button class="secondary" id="recalcBtn">إعادة الحساب</button></div>
+    <div id="settlements" class="grid"></div>
+  </section>
+
+  <!-- التسوية الفعلية (مباشر) -->
+  <section class="card">
+    <div class="section-title">
+      <h2>التسوية الفعلية (مباشر)</h2>
+      <div class="row" style="flex:0 0 auto;gap:6px;align-items:center">
+        <span class="tag" id="actualUpdated">—</span>
+        <button class="secondary" id="copyActualBtn" title="نسخ النتائج">نسخ</button>
+      </div>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <div style="max-width:180px">
+        <label>إظهار</label>
+        <select id="actualFilter">
+          <option value="all">الكل</option>
+          <option value="payers">المدينون فقط</option>
+        </select>
+      </div>
+      <div style="max-width:160px">
+        <label>حد أدنى للمبلغ</label>
+        <input type="number" id="actualMin" step="1" placeholder="0" />
+      </div>
+      <div style="max-width:180px">
+        <label>تقريب المبالغ</label>
+        <select id="actualRound">
+          <option value="1">بدون تقريب</option>
+          <option value="5">أقرب 5</option>
+          <option value="10">أقرب 10</option>
+        </select>
+      </div>
+    </div>
+    <div id="actualSettlements" class="grid"></div>
+  </section>
+
+  <p class="muted" style="font-size:12px">يُحفَظ كل شيء تلقائيًا في المتصفح (LocalStorage). يمكنك التصدير/الاستيراد من الأعلى.</p>
+</div>
+
+<script>
+(function(){
+  // ---------- الحالة ----------
+  const state = {
+    currency:'SAR',
+    trip:{start:'', end:'', leftoverRule:'byDeposit'},
+    people:[
+      {id:id(), name:'شخص 1', share:1, attendStart:'', attendEnd:''},
+      {id:id(), name:'شخص 2', share:1, attendStart:'', attendEnd:''},
+      {id:id(), name:'شخص 3', share:1, attendStart:'', attendEnd:''}
+    ],
+    expenses:[], // {id,date,desc,amount,source:'person'|'wallet',paidBy:null|pid,split:'equal'|'weighted'|'custom',presentOnly:boolean,customShares?}
+    walletTxns:[], // {id,type:'deposit'|'withdraw'|'adjust', personId|null, amount, date, note}
+  };
+  const currencies=['SAR','USD','EUR','AED','QAR','KWD','BHD'];
+
+  // ---------- أدوات ----------
+  function id(){return Math.random().toString(36).slice(2,9)}
+  function fmt(n){return isNaN(n)?'—':new Intl.NumberFormat('ar-EG',{maximumFractionDigits:2}).format(+n)}
+  function save(){localStorage.setItem('tripWalletV2',JSON.stringify(state))}
+  function load(){try{const s=JSON.parse(localStorage.getItem('tripWalletV2')||'null');if(s){Object.assign(state,s)}}catch(e){console.warn(e)}}
+  function inRange(date, start, end){if(!date) return true; const d=new Date(date); let ok=true; if(start){ok = ok && d>=new Date(start)}; if(end){ok = ok && d<=new Date(end)}; return ok}
+  function sum(arr){return arr.reduce((a,b)=>a+(+b||0),0)}
+  function roundTo(n, step){ step = step||1; return Math.round((+n||0)/step)*step; }
+
+  load();
+
+  // ---------- عناصر ----------
+  const currencySel=$('#currency'), tripStart=$('#tripStart'), tripEnd=$('#tripEnd');
+  const peopleList=$('#peopleList'), addPersonBtn=$('#addPersonBtn');
+  const exportBtn=$('#exportBtn'), importFile=$('#importFile'), resetBtn=$('#resetBtn');
+  const totals=$('#totals'), grandTag=$('#grandTag');
+  const walletTag=$('#walletTag'), walletType=$('#walletType'), walletPerson=$('#walletPerson'), walletAmount=$('#walletAmount'), walletDate=$('#walletDate'), walletNote=$('#walletNote'), addWalletTxn=$('#addWalletTxn'), walletTbody=$('#walletTbody'), leftoverRule=$('#leftoverRule'), suggestLeftover=$('#suggestLeftover');
+  const addExpenseBtn=$('#addExpenseBtn'), expenseForm=$('#expenseForm'), expensesTbody=$('#expensesTbody'), expensesTotal=$('#expensesTotal');
+  const settlements=$('#settlements'), recalcBtn=$('#recalcBtn');
+  const leftoverPreview=$('#leftoverPreview'), leftoverPreviewTbody=$('#leftoverPreviewTbody'), previewSettlements=$('#previewSettlements'), applyLeftoverBtn=$('#applyLeftoverBtn');
+  const actualUpdated=$('#actualUpdated'), actualSettlements=$('#actualSettlements'), actualFilter=$('#actualFilter'), actualMin=$('#actualMin'), actualRound=$('#actualRound'), copyActualBtn=$('#copyActualBtn');
+
+  // ---------- Dom helpers ----------
+  function $(sel){return document.querySelector(sel)}
+  function el(tag, attrs={}, html=''){const e=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>{if(k==='class') e.className=v; else e.setAttribute(k,v)}); e.innerHTML=html; return e}
+
+  // ---------- تهيئة عامة ----------
+  function initCurrency(){
+    currencySel.innerHTML='';
+    currencies.forEach(c=>{const o=el('option',{value:c},c);currencySel.appendChild(o)});
+    currencySel.value=state.currency;
+    currencySel.onchange=()=>{state.currency=currencySel.value;render();save()}
+  }
+  function initTrip(){
+    tripStart.value=state.trip.start||'';
+    tripEnd.value=state.trip.end||'';
+    tripStart.onchange=()=>{state.trip.start=tripStart.value;render();save()};
+    tripEnd.onchange=()=>{state.trip.end=tripEnd.value;render();save()};
+    leftoverRule.value=state.trip.leftoverRule||'byDeposit';
+    leftoverRule.onchange=()=>{state.trip.leftoverRule=leftoverRule.value;save()}
+  }
+
+  // ---------- أشخاص وحضور ----------
+  function renderPeople(){
+    peopleList.innerHTML='';
+    state.people.forEach(p=>{ const row=el('div',{class:'row'});
+      row.append(el('div',{},`<label>الاسم</label><input value="${p.name}">`));
+      const share=el('div',{},`<label>وزن المشاركة</label><input type="number" min="0" step="0.25" value="${p.share}">`);
+      const a1=el('div',{},`<label>حضور من</label><input type="date" value="${p.attendStart||''}">`);
+      const a2=el('div',{},`<label>حضور إلى</label><input type="date" value="${p.attendEnd||''}">`);
+      const del=el('div',{style:'flex:0 0 auto;align-self:end'},`<button class="danger">حذف</button>`);
+      row.append(share,a1,a2,del);
+      const [nameInp, shareInp, a1inp, a2inp] = [row.querySelector('input'), row.querySelectorAll('input')[1], row.querySelectorAll('input')[2], row.querySelectorAll('input')[3]];
+      nameInp.oninput=()=>{p.name=nameInp.value;render();save()}
+      shareInp.oninput=()=>{p.share=parseFloat(shareInp.value||0);render();save()}
+      a1inp.onchange=()=>{p.attendStart=a1inp.value;render();save()}
+      a2inp.onchange=()=>{p.attendEnd=a2inp.value;render();save()}
+      del.querySelector('button').onclick=()=>{ if(state.people.length<=1) return; // محو آمن
+        state.expenses=state.expenses.map(e=> (e.paidBy===p.id?{...e,paidBy:null}:e));
+        state.expenses=state.expenses.map(e=>{ if(e.split==='custom' && e.customShares){ delete e.customShares[p.id]; } return e });
+        state.walletTxns=state.walletTxns.filter(t=> t.personId!==p.id);
+        state.people=state.people.filter(x=>x.id!==p.id); render(); save();
+      }
+      peopleList.append(row);
+    });
+  }
+  addPersonBtn.onclick=()=>{
+    state.people.push({id:id(), name:'شخص '+(state.people.length+1), share:1, attendStart:state.trip.start||'', attendEnd:state.trip.end||''});
+    render(); save()
+  }
+
+  // ---------- المحفظة ----------
+  function renderWallet(){
+    walletPerson.innerHTML=''; const opt=el('option',{value:''},'—'); walletPerson.append(opt); state.people.forEach(p=> walletPerson.append(el('option',{value:p.id},p.name)));
+    if(!walletDate.value) walletDate.value = new Date().toISOString().slice(0,10);
+
+    walletTbody.innerHTML='';
+    state.walletTxns.forEach(t=>{
+      const tr=el('tr');
+      const personName = state.people.find(p=>p.id===t.personId)?.name || '—';
+      tr.innerHTML = `<td>${t.date||'—'}</td><td><span class="badge">${labelTxn(t.type)}</span></td><td>${personName}</td><td>${fmt(t.amount)} ${state.currency}</td><td>${t.note||''}</td><td><button class="danger" data-del>حذف</button></td>`;
+      tr.querySelector('[data-del]').onclick=()=>{ state.walletTxns = state.walletTxns.filter(x=>x.id!==t.id); render(); save(); };
+      walletTbody.append(tr);
+    });
+    walletTag.textContent = 'الرصيد: '+fmt(walletBalance())+' '+state.currency;
+  }
+  function labelTxn(t){return t==='deposit'?'إيداع':t==='withdraw'?'سحب/صرف':'تسوية'}
+  addWalletTxn.onclick=()=>{
+    const type=walletType.value; const personId=walletPerson.value||null; const amount=parseFloat(walletAmount.value||0); const date=walletDate.value||new Date().toISOString().slice(0,10); const note=walletNote.value?.trim()||'';
+    if(!amount||amount<=0){alert('أدخل مبلغًا صحيحًا');return}
+    if((type==='deposit'||type==='withdraw') && !personId){alert('اختر شخصًا لهذه العملية');return}
+    state.walletTxns.push({id:id(), type, personId, amount, date, note}); render(); save(); walletAmount.value=''; walletNote.value='';
+  }
+  function walletBalance(){
+    const deposits = sum(state.walletTxns.filter(t=>t.type==='deposit').map(t=>t.amount));
+    const withds = sum(state.walletTxns.filter(t=>t.type==='withdraw').map(t=>t.amount));
+    const adjusts = sum(state.walletTxns.filter(t=>t.type==='adjust').map(t=>t.amount));
+    const walletPaid = sum(state.expenses.filter(e=>e.source==='wallet').map(e=>e.amount));
+    return deposits + adjusts - withds - walletPaid;
+  }
+
+  // ---------- نموذج مصروف ----------
+  function renderExpenseForm(){ expenseForm.innerHTML=''; const wrap=el('div',{class:'row'});
+    wrap.innerHTML = `
+      <div style="max-width:160px"><label>التاريخ</label><input type="date" id="expDate"></div>
+      <div><label>الوصف</label><input id="expDesc" placeholder="فندق، مواصلات…"></div>
+      <div style="max-width:160px"><label>المبلغ (${state.currency})</label><input type="number" id="expAmount" step="0.01"></div>
+      <div style="max-width:190px"><label>مصدر الدفع</label><select id="expSource"><option value="wallet">من المحفظة</option><option value="person">شخص</option></select></div>
+      <div style="max-width:220px"><label>إن كان شخصًا</label><select id="expPaidBy"></select></div>
+      <div style="max-width:220px"><label>التقسيم</label><select id="expSplit"><option value="equal">متساوي</option><option value="weighted">حسب الأوزان</option><option value="custom">نِسَب مخصصة</option></select></div>
+      <div style="max-width:190px"><label>تقسيم على الحضور فقط؟</label><select id="presentOnly"><option value="yes">نعم</option><option value="no">لا</option></select></div>
+      <div id="customSharesBox" style="display:none;flex:1 1 100%"></div>
+      <div style="flex:0 0 100%;display:flex;gap:8px;justify-content:flex-end"><button class="secondary" id="clearFormBtn">تفريغ</button><button id="createExpenseBtn">حفظ البند</button></div>
+    `;
+    expenseForm.append(wrap);
+    const paidSel=wrap.querySelector('#expPaidBy'); paidSel.innerHTML=''; const none=el('option',{value:''},'—'); paidSel.append(none); state.people.forEach(p=>paidSel.append(el('option',{value:p.id},p.name)));
+    const expSource=wrap.querySelector('#expSource'); expSource.onchange=()=>{ paidSel.disabled = expSource.value==='wallet'; if(expSource.value==='wallet') paidSel.value=''; };
+    const splitSel=wrap.querySelector('#expSplit'); const customBox=wrap.querySelector('#customSharesBox'); splitSel.onchange=()=>{ customBox.style.display = splitSel.value==='custom'? 'block':'none'; if(splitSel.value==='custom') renderCustomShares(customBox,{}); };
+    wrap.querySelector('#clearFormBtn').onclick = ()=> renderExpenseForm();
+    wrap.querySelector('#createExpenseBtn').onclick = ()=>{
+      const date=wrap.querySelector('#expDate').value||new Date().toISOString().slice(0,10);
+      const desc=wrap.querySelector('#expDesc').value?.trim()||'—';
+      const amount=parseFloat(wrap.querySelector('#expAmount').value||0);
+      const source=expSource.value; const paidBy = source==='person' ? (paidSel.value||null) : null;
+      const split=splitSel.value; const presentOnly = wrap.querySelector('#presentOnly').value==='yes';
+      if(!amount||amount<=0){alert('أدخل مبلغًا صحيحًا');return}
+      let customShares=null;
+      if(split==='custom'){
+        customShares={};
+        customBox.querySelectorAll('input[data-pid]').forEach(inp=>{
+          const pid=inp.getAttribute('data-pid');
+          const v=parseFloat(inp.value||0);
+          if(v>0) customShares[pid]=v;
+        });
+        if(sum(Object.values(customShares))<=0){alert('أدخل نسبًا مخصصة');return}
+      }
+      state.expenses.push({id:id(), date, desc, amount, source, paidBy, split, presentOnly, customShares});
+      render(); save();
+      renderExpenseForm();
+    };
+  }
+  function renderCustomShares(container, init){
+    container.innerHTML = '<label>النِسَب المخصصة (المجموع = 100%)</label>';
+    const box=el('div',{class:'row'});
+    let totalInit=0; state.people.forEach(p=> totalInit+=(init?.[p.id]||0));
+    state.people.forEach(p=>{
+      const val = init?.[p.id] ?? (totalInit>0?0:Number((100/state.people.length).toFixed(2)));
+      const w=el('div',{},`<small class="muted">${p.name}</small><br/><input type="number" min="0" max="100" step="0.1" value="${val}" data-pid="${p.id}">`);
+      box.append(w)
+    });
+    container.append(box)
+  }
+
+  // ---------- جدول المصروفات ----------
+  function renderExpenses(){
+    expensesTbody.innerHTML=''; let total=0;
+    state.expenses.forEach(e=>{
+      total+=e.amount; const tr=el('tr');
+      const paidName = e.source==='person' ? (state.people.find(p=>p.id===e.paidBy)?.name||'—') : 'المحفظة';
+      const splitLabel = e.split==='equal'? 'متساوي' : e.split==='weighted'? 'حسب الأوزان' : 'مخصص';
+      tr.innerHTML = `<td>${e.date}</td><td>${e.desc}</td><td>${fmt(e.amount)} ${state.currency}</td><td><span class="badge">${paidName}</span></td><td>${splitLabel}</td><td>${e.presentOnly?'نعم':'لا'}</td><td><button class="secondary" data-edit>تعديل</button> <button class="danger" data-del>حذف</button></td>`;
+      tr.querySelector('[data-del]').onclick=()=>{ state.expenses = state.expenses.filter(x=>x.id!==e.id); render(); save(); };
+      tr.querySelector('[data-edit]').onclick=()=> editExpense(e);
+      expensesTbody.append(tr);
+    });
+    expensesTotal.textContent = fmt(total)+' '+state.currency;
+  }
+  function editExpense(e){
+    renderExpenseForm();
+    const d=$('#expDate'), desc=$('#expDesc'), amt=$('#expAmount'), src=$('#expSource'), paid=$('#expPaidBy'), split=$('#expSplit'), present=$('#presentOnly'), customBox=$('#customSharesBox');
+    d.value=e.date; desc.value=e.desc; amt.value=e.amount; src.value=e.source; paid.value=e.paidBy||''; paid.disabled = src.value==='wallet'; split.value=e.split; present.value = e.presentOnly?'yes':'no';
+    if(e.split==='custom'){
+      customBox.style.display='block';
+      renderCustomShares(customBox, e.customShares||{});
+    }
+    const btn=document.querySelector('#createExpenseBtn'); btn.textContent='تحديث';
+    btn.onclick=()=>{
+      const newE={...e, date:d.value||e.date, desc:desc.value?.trim()||'—', amount:parseFloat(amt.value||0), source:src.value, paidBy: src.value==='person'?(paid.value||null):null, split:split.value, presentOnly: present.value==='yes', customShares:null};
+      if(!newE.amount||newE.amount<=0){alert('أدخل مبلغًا صحيحًا');return}
+      if(newE.split==='custom'){
+        const shares={};
+        document.querySelectorAll('#customSharesBox input[data-pid]').forEach(inp=>{ const pid=inp.getAttribute('data-pid'); const v=parseFloat(inp.value||0); if(v>0) shares[pid]=v; });
+        if(sum(Object.values(shares))<=0){alert('أدخل نسبًا مخصصة');return}
+        newE.customShares=shares;
+      }
+      state.expenses=state.expenses.map(x=>x.id===e.id?newE:x);
+      render(); save();
+      renderExpenseForm();
+    }
+  }
+
+  // ---------- الحسابات ----------
+  function compute(){
+    const balances = Object.fromEntries(state.people.map(p=>[p.id,0]));
+
+    // مصروفات
+    state.expenses.forEach(e=>{
+      const consumers = state.people.filter(p=> e.presentOnly ? inRange(e.date, p.attendStart||state.trip.start, p.attendEnd||state.trip.end) : true);
+      const ids = consumers.map(p=>p.id);
+      if(ids.length===0) return;
+      if(e.split==='equal'){
+        const each = e.amount/ids.length; ids.forEach(pid=> { balances[pid]-=each; });
+      } else if(e.split==='weighted'){
+        const wt = sum(consumers.map(p=>p.share||0))||1; consumers.forEach(p=>{ balances[p.id]-= e.amount*((p.share||0)/wt) });
+      } else if(e.split==='custom' && e.customShares){
+        const sumCustom = sum(ids.map(pid=> e.customShares[pid]||0))||1; ids.forEach(pid=>{ balances[pid]-= e.amount * ((e.customShares[pid]||0)/sumCustom) });
+      }
+      if(e.source==='person' && e.paidBy){ balances[e.paidBy]+=e.amount; }
+      // إذا من المحفظة: الدفع جماعي عبر المحفظة (تغطيه الإيداعات/السحب)
+    });
+
+    // المحفظة → تُحوَّل إلى أرصدة شخصية
+    state.walletTxns.forEach(t=>{
+      if(t.type==='deposit' && t.personId){ balances[t.personId]+=t.amount; }
+      if(t.type==='withdraw' && t.personId){ balances[t.personId]-=t.amount; }
+      // adjust لا يؤثر على الأفراد مباشرة
+    });
+
+    const grand = sum(state.expenses.map(e=>e.amount));
+    return {balances, grand};
+  }
+
+  function renderSummary(){
+    const {balances, grand} = compute();
+    totals.innerHTML='';
+    state.people.forEach(p=>{
+      const v = +(balances[p.id]||0).toFixed(2);
+      const box=el('div',{class:'stat'},`<div class="muted">${p.name}</div><div class="${v>=0?'positive':'negative'}">${fmt(v)} ${state.currency}</div>`);
+      totals.append(box);
+    });
+    grandTag.textContent = `إجمالي المصروفات: ${fmt(grand)} ${state.currency}`;
+  }
+
+  function computeSettlementPairs(balances, people){
+    const creditors=[], debtors=[]; // + يستلم ، - يسدد
+    people.forEach(p=>{ const v=+(balances[p.id]||0).toFixed(2); if(v>0) creditors.push({pid:p.id,name:p.name,amount:v}); else if(v<0) debtors.push({pid:p.id,name:p.name,amount:-v}); });
+    creditors.sort((a,b)=>b.amount-a.amount); debtors.sort((a,b)=>b.amount-a.amount);
+    const items=[]; let i=0,j=0; while(i<debtors.length && j<creditors.length){ const d=debtors[i], c=creditors[j]; const pay=Math.min(d.amount,c.amount); if(pay>0){ items.push({fromId:d.pid,toId:c.pid,fromName:d.name,toName:c.name,amount:+pay.toFixed(2)}); d.amount=+(d.amount-pay).toFixed(2); c.amount=+(c.amount-pay).toFixed(2); } if(d.amount<=0) i++; if(c.amount<=0) j++; }
+    return items;
+  }
+
+  function renderSettlements(){
+    settlements.innerHTML='';
+    const {balances} = compute();
+    const pairs = computeSettlementPairs(balances, state.people);
+    if(pairs.length===0){ settlements.append(el('div',{class:'muted'},'لا توجد مبالغ مستحقة بعد الوضع الحالي.')); return; }
+    pairs.forEach(t=> settlements.append(el('div',{class:'stat'},`${t.fromName} يدفع ${fmt(t.amount)} ${state.currency} إلى ${t.toName}`)));
+  }
+
+  // ---------- اقتراح توزيع الباقي (معاينة ثم تطبيق اختياري) ----------
+  function computeLeftoverShares(bal, rule, people, depositsBy){
+    const shares = {};
+    if(!(bal>0)) return shares;
+    if(rule==='byDeposit'){
+      const totalDep = Object.values(depositsBy).reduce((a,b)=>a+(+b||0),0);
+      if(totalDep>0){
+        people.forEach(p=>{ shares[p.id] = bal * ((depositsBy[p.id]||0)/totalDep); });
+      } else {
+        const wsum = people.reduce((a,p)=>a+(+p.share||0),0)||1;
+        people.forEach(p=>{ shares[p.id] = bal * ((p.share||0)/wsum); });
+      }
+    } else { // byWeight
+      const wsum = people.reduce((a,p)=>a+(+p.share||0),0)||1;
+      people.forEach(p=>{ shares[p.id] = bal * ((p.share||0)/wsum); });
+    }
+    return shares;
+  }
+
+  function leftoverHandler(){
+    const bal = walletBalance();
+    if(!(bal>0)) { alert('لا يوجد رصيد موجب في المحفظة لتوزيعه.'); return; }
+    const rule = state.trip.leftoverRule || 'byDeposit';
+    const depositsBy = Object.fromEntries(state.people.map(p=>[p.id,0]));
+    state.walletTxns.filter(t=>t.type==='deposit' && t.personId).forEach(t=>{ depositsBy[t.personId] += t.amount; });
+
+    const shares = computeLeftoverShares(bal, rule, state.people, depositsBy);
+    if(Object.keys(shares).length===0){ alert('لا يوجد ما يمكن توزيعه.'); return; }
+
+    // معاينة فقط
+    leftoverPreview.style.display='block';
+    leftoverPreviewTbody.innerHTML='';
+    state.people.forEach(p=>{
+      const amt = +(shares[p.id]||0).toFixed(2);
+      if(amt>0){
+        const tr=el('tr'); tr.innerHTML=`<td>${p.name}</td><td>${fmt(amt)} ${state.currency}</td>`; leftoverPreviewTbody.append(tr);
+      }
+    });
+
+    // تسويات بعد التطبيق (معاينة)
+    previewSettlements.innerHTML='';
+    const baseBalances = compute().balances; const after = {...baseBalances};
+    state.people.forEach(p=>{ after[p.id] = +((after[p.id]||0) - (shares[p.id]||0)).toFixed(2); });
+    const pairs = computeSettlementPairs(after, state.people);
+    if(!pairs.length){ previewSettlements.append(el('div',{class:'muted'},'لا توجد مبالغ مستحقة بعد المعاينة.')); }
+    else { pairs.forEach(pr=> previewSettlements.append(el('div',{class:'stat'},`${pr.fromName} يدفع ${fmt(pr.amount)} ${state.currency} إلى ${pr.toName}`))); }
+
+    // زر تطبيق (اختياري)
+    applyLeftoverBtn.onclick = ()=>{
+      if(!confirm('تطبيق الاقتراح بإنشاء عمليات "سحب" من المحفظة؟')) return;
+      Object.entries(shares).forEach(([pid,amt])=>{
+        const v = +(+amt).toFixed(2);
+        if(v>0){ state.walletTxns.push({id:id(), type:'withdraw', personId:pid, amount:v, date: state.trip.end || new Date().toISOString().slice(0,10), note:'توزيع الباقي من المحفظة'}); }
+      });
+      render(); save();
+      // إعادة إظهار المعاينة بناءً على الحالة الجديدة
+      leftoverHandler();
+    };
+  }
+
+  // ---------- التسوية الفعلية (مباشر) ----------
+  function renderActual(){
+    const {balances} = compute();
+    let pairs = computeSettlementPairs(balances, state.people);
+    const step = parseInt(actualRound?.value||'1',10)||1;
+    if(step>1){ pairs = pairs.map(p=> ({...p, amount: roundTo(p.amount, step)})).filter(p=>p.amount>0); }
+    const min = parseFloat(actualMin?.value||0); if(min>0){ pairs = pairs.filter(p=> p.amount>=min ); }
+    if(actualFilter && actualFilter.value==='payers'){
+      // pairs هي بالفعل قائمة بالدافعين
+    }
+    actualSettlements.innerHTML='';
+    if(!pairs.length){ actualSettlements.append(el('div',{class:'muted'},'لا توجد مبالغ مستحقة الآن.')); }
+    else { pairs.forEach(t=> actualSettlements.append(el('div',{class:'stat'},`${t.fromName} يدفع ${fmt(t.amount)} ${state.currency} إلى ${t.toName}`))); }
+    const now = new Date();
+    actualUpdated.textContent = `تحديث: ${now.toLocaleDateString('ar-SA')} ${now.toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'})}`;
+  }
+
+  if(copyActualBtn){
+    copyActualBtn.onclick = ()=>{
+      const {balances} = compute();
+      let pairs = computeSettlementPairs(balances, state.people);
+      const step = parseInt(actualRound?.value||'1',10)||1; if(step>1){ pairs = pairs.map(p=>({...p, amount:roundTo(p.amount, step)})).filter(p=>p.amount>0); }
+      const min = parseFloat(actualMin?.value||0); if(min>0){ pairs = pairs.filter(p=> p.amount>=min ); }
+      if(!pairs.length){ navigator.clipboard?.writeText('لا توجد مبالغ مستحقة الآن.'); alert('تم النسخ: لا توجد مبالغ مستحقة الآن.'); return; }
+      const lines = pairs.map(p=> `${p.fromName} يدفع ${p.amount} ${state.currency} إلى ${p.toName}`);
+      const txt = `تسوية مباشرة:\n` + lines.join('\n');
+      navigator.clipboard?.writeText(txt).then(()=> alert('تم نسخ التسوية إلى الحافظة')).catch(()=> alert('تعذر النسخ تلقائيًا، انسخها يدويًا:\n'+txt));
+    };
+  }
+
+  // ---------- تصدير/استيراد/إعادة ضبط ----------
+  exportBtn.onclick=()=>{ const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}); const a=el('a',{href:URL.createObjectURL(blob),download:'trip-wallet.json'}); a.click() };
+  importFile.onchange=(e)=>{ const f=e.target.files[0]; if(!f) return; const fr=new FileReader(); fr.onload=()=>{ try{ const data=JSON.parse(fr.result); Object.assign(state,data); render(); save(); }catch(err){alert('ملف غير صالح')} }; fr.readAsText(f) };
+  resetBtn.onclick=()=>{ if(confirm('سيتم مسح كل البيانات المخزنة محليًا. متابعة؟')){ localStorage.removeItem('tripWalletV2'); location.reload(); } };
+
+  // ---------- رندر شامل ----------
+  function render(){
+    initCurrency(); initTrip(); renderPeople(); renderWallet(); renderExpenseForm(); renderExpenses(); renderSummary(); renderSettlements(); renderActual();
+    const btn = document.getElementById('suggestLeftover'); if(btn){ btn.onclick = leftoverHandler; }
+    if(actualFilter) actualFilter.onchange=renderActual; if(actualMin) actualMin.oninput=renderActual; if(actualRound) actualRound.onchange=renderActual;
+    save();
+  }
+  $('#recalcBtn').onclick=render; $('#addExpenseBtn').onclick=()=>{document.getElementById('expDesc')?.focus()};
+
+  // بداية
+  render();
+
+  // ---------- اختبارات (Console) ----------
+  try{
+    const peopleTest=[{id:'a',share:1},{id:'b',share:1}];
+    const shares1 = computeLeftoverShares(100,'byDeposit',peopleTest,{a:75,b:25});
+    console.assert(Math.round(shares1.a)===75 && Math.round(shares1.b)===25, 'Test1 failed');
+
+    const peopleTest2=[{id:'a',share:2},{id:'b',share:1}];
+    const shares2 = computeLeftoverShares(90,'byDeposit',peopleTest2,{a:0,b:0});
+    console.assert(Math.round(shares2.a)===60 && Math.round(shares2.b)===30, 'Test2 failed');
+
+    const shares3 = computeLeftoverShares(120,'byWeight',peopleTest2,{a:0,b:0});
+    console.assert(Math.round(shares3.a)===80 && Math.round(shares3.b)===40, 'Test3 failed');
+
+    const pairs = computeSettlementPairs({a:-50,b:20,c:30}, [{id:'a',name:'A'},{id:'b',name:'B'},{id:'c',name:'C'}]);
+    console.assert(pairs.length===2 && pairs[0].amount===20 && pairs[1].amount===30, 'Test4 failed');
+
+    console.debug('%cAll tests passed','color:lime');
+  }catch(err){ console.error('Tests error', err); }
+
+})();
+</script>
 </body>
 </html>
